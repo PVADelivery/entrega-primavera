@@ -31,6 +31,7 @@ export type Database = {
           street: string | null
           zip_code: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           complement?: string | null
@@ -90,6 +91,7 @@ export type Database = {
           receiver_id: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -131,6 +133,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           created_at?: string
@@ -174,6 +177,7 @@ export type Database = {
           phone: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cpf?: string | null
           created_at?: string
@@ -214,6 +218,7 @@ export type Database = {
           updated_at: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           address: string
@@ -298,6 +303,7 @@ export type Database = {
           vehicle_plate: string | null
           vehicle_type: string | null
         }
+        ComputedFields: never
         Insert: {
           commission_rate?: number
           created_at?: string
@@ -352,6 +358,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -391,6 +398,7 @@ export type Database = {
           type: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -424,6 +432,7 @@ export type Database = {
           status: string
           type: Database["public"]["Enums"]["occurrence_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delivery_id?: string | null
@@ -471,6 +480,7 @@ export type Database = {
           status: string
           total: number
         }
+        ComputedFields: never
         Insert: {
           company_id?: string | null
           created_at?: string
@@ -522,6 +532,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -549,6 +560,7 @@ export type Database = {
           name: string
           state: string
         }
+        ComputedFields: never
         Insert: {
           city: string
           created_at?: string
@@ -576,6 +588,7 @@ export type Database = {
           id: string
           rating: number
         }
+        ComputedFields: never
         Insert: {
           comment?: string | null
           created_at?: string
@@ -616,6 +629,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
