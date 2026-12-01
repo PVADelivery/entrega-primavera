@@ -99,13 +99,14 @@ export function useDriverRealtime() {
 
       if (!isBroadcasted && !isPending) return;
 
-      // Se for "pending" e estiver dentro dos 2 minutos, agenda para aparecer na lista de aceite assim que completar 120s
+      // Se for "pending" e estiver dentro dos 2 minutos (janela exclusiva do Admin), agenda para liberar após 120s
       if (isPending && !isBroadcasted && newDel.created_at) {
         const elapsedSeconds = getElapsedSeconds(newDel.created_at);
         if (elapsedSeconds < 120) {
           setTimeout(() => {
             qc.invalidateQueries({ queryKey: ["deliveries"] });
-          }, Math.max(500, (120 - elapsedSeconds) * 1000));
+          }, Math.max(500, (120 - elapsedSeconds) * 1000 + 500));
+          return;
         }
       }
 

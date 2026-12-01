@@ -2087,3 +2087,16 @@ Este documento registra os bugs encontrados no sistema, suas causas raízes e as
      ```
   3. Em `__root.tsx`, apontar links diretos (ex: botão 404) para `/marketplace` em vez de rotas raiz com redirecionamento como `/`.
   4. Em `logger.ts` (`window.onerror` e `window.onunhandledrejection`), adicionar filtro para ignorar mensagens contendo `_nonreactive` de modo a evitar alertas falso-positivos no robô do Telegram.
+
+---
+
+### 200. Remoção Acidental da Janela Exclusiva de 2 Minutos do Painel Admin no App do Entregador
+* **Sintoma**: Novas entregas criadas pelas lojas passavam a aparecer e tocar imediatamente no app do entregador (`entrega-primavera`), sem aguardar os 2 minutos (120 segundos) de janela exclusiva do Painel Admin para direcionamento manual.
+* **Causa Raiz**:
+  1. No commit `0516ddf` (`src/utils/delivery-eligibility.ts`), a constante `ADMIN_WINDOW_SECONDS` foi alterada de `120` para `0` e a validação `elapsed < ADMIN_WINDOW_SECONDS` foi removida de `isDeliveryEligibleForDriver`.
+  2. Em `src/hooks/useDriverNotifications.ts`, `useRealtimeDeliveries.ts` e `src/services/realtime.ts`, embora houvesse agendamento de `setTimeout`, o código não fazia `return` durante a janela de 2 minutos, tocando som e notificando imediatamente na criação.
+* **Solução Padrão**:
+  1. Restaurar `ADMIN_WINDOW_SECONDS = 120` e a trava `if (elapsed < ADMIN_WINDOW_SECONDS) return false` em `src/utils/delivery-eligibility.ts` para entregas `pending` sem motorista atribuído (`driver_id` nulo), mantendo liberação imediata apenas quando atribuída pelo Admin ao entregador logado, quando transmitida (`broadcasted`) ou quando devolvida/reaberta (`updated_at - created_at > 5s`).
+  2. Em `src/hooks/useDriverNotifications.ts`, bloquear o disparo imediato de som/notificação enquanto `!isDeliveryEligibleForDriver(...)`, agendando um timer exato de `(120 - elapsed) * 1000 + 500` ms para reconsultar o banco ao final dos 2 minutos e somente liberar/tocar caso o Admin ainda não tenha direcionado a entrega para ninguém.
+  3. Cancelar o timer agendado automaticamente via Realtime `UPDATE` se o Admin atribuir a entrega a outro motorista ou alterar o status antes dos 2 minutos, e passar `user?.id` no `MT24NewDeliveryPopup.tsx`.
+

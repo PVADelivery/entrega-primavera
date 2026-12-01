@@ -6,6 +6,7 @@ import iconPrimavera from "@/assets/primavera-icon-v3.png";
 import { extractDeliveryFee, type DeliveryWithRelations as Delivery } from "@/services/deliveries";
 import { useAudioAlert } from "@/hooks/useAudioAlert";
 import { isDeliveryEligibleForDriver } from "@/utils/delivery-eligibility";
+import { useAuth } from "@/contexts/AuthContext";
 import { Capacitor } from "@capacitor/core";
 import { DeliveryOverlay } from "@/plugins/DeliveryOverlay";
 
@@ -15,13 +16,15 @@ interface Props {
   onAccept: (id: string) => Promise<void>;
   onDecline: (id: string) => void;
   pending?: boolean;
+  driverId?: string | null;
 }
 
-export function MT24NewDeliveryPopup({ delivery, open, onAccept, onDecline, pending }: Props) {
+export function MT24NewDeliveryPopup({ delivery, open, onAccept, onDecline, pending, driverId }: Props) {
+  const { user } = useAuth();
   const { playAlert, stopAlert, unlockAudio } = useAudioAlert();
 
   // Blindagem absoluta: NUNCA tocar som nem exibir modal se a entrega estiver na janela de 2 min do Admin
-  const isAvailableForDriver = isDeliveryEligibleForDriver(delivery);
+  const isAvailableForDriver = isDeliveryEligibleForDriver(delivery, driverId, user?.id);
 
   // Alerta sonoro oficial do MT 24 Horas Express (ring.mp3) enquanto o popup estiver ativo
   useEffect(() => {

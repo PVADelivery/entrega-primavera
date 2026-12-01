@@ -489,18 +489,45 @@ export function useDriverNotifications() {
         }
       }
 
-      // REGRA: A notificação e áudio disparam IMEDIATAMENTE no momento da criação/push!
-      // Se for entrega pendente geral dentro dos 2 minutos, agenda para aparecer no app para aceite ao completar 120s
-      if (!isReopened && elapsed < ADMIN_WINDOW_SECONDS && !isAssigned && status !== "broadcasted") {
-        if (!scheduledDeliveriesRef.current.has(rawDelivery.id)) {
-          const remainingMs = Math.max(500, (ADMIN_WINDOW_SECONDS - elapsed) * 1000 + 500);
-          console.log(`[Notify] Notificando som/alerta agora! A entrega ${rawDelivery.id} aparecerá para aceite no app em ${(remainingMs / 1000).toFixed(1)}s (2 min)`);
-          const timer = setTimeout(() => {
-            scheduledDeliveriesRef.current.delete(rawDelivery.id);
-            invalidateDeliveries();
-          }, remainingMs);
-          scheduledDeliveriesRef.current.set(rawDelivery.id, timer);
+      // REGRA DOS 2 MINUTOS DO ADMIN:
+      // Se a entrega ainda está dentro da janela exclusiva de 2 minutos (120s) do Painel Admin
+      // (pendente sem motorista atribuído e não transmitida via broadcast), NÃO notifica nem toca som agora.
+      // Agenda um timer exato para verificar após os 2 minutos: se o Admin não direcionou para ninguém,
+      // aí sim libera na lista e dispara o alerta sonoro/popup para o entregador aceitar!
+      if (!isDeliveryEligibleForDriver(rawDelivery, currentDriverId, currentUserId)) {
+        if (!isAssigned && status === "pending" && elapsed < ADMIN_WINDOW_SECONDS) {
+          if (!scheduledDeliveriesRef.current.has(rawDelivery.id)) {
+            const remainingMs = Math.max(500, (ADMIN_WINDOW_SECONDS - elapsed) * 1000 + 500);
+            console.log(`[Notify] Janela Admin (2 min): entrega ${rawDelivery.id} aguardará ${(remainingMs / 1000).toFixed(1)}s antes de chegar ao entregador.`);
+            const timer = setTimeout(async () => {
+              scheduledDeliveriesRef.current.delete(rawDelivery.id);
+              try {
+                const { data: latest } = await supabase
+                  .from("deliveries")
+                  .select("*, companies(name, address)")
+                  .eq("id", rawDelivery.id)
+                  .maybeSingle();
+
+                if (latest && isDeliveryEligibleForDriver(latest, driverRowRef.current?.id || user?.id, user?.id)) {
+                  invalidateDeliveries();
+                  notifyNewDelivery(latest);
+                }
+              } catch (e) {
+                console.warn("[Notify] erro ao liberar entrega após janela de 2 min:", e);
+                invalidateDeliveries();
+              }
+            }, remainingMs);
+            scheduledDeliveriesRef.current.set(rawDelivery.id, timer);
+          }
         }
+        return;
+      }
+
+      // Se havia timer agendado e agora ficou elegível (ex: Admin fez broadcast ou atribuiu a este entregador), limpa o timer
+      const existingTimer = scheduledDeliveriesRef.current.get(rawDelivery.id);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        scheduledDeliveriesRef.current.delete(rawDelivery.id);
       }
 
       seenIdsRef.current.add(rawDelivery.id);
@@ -935,16 +962,21 @@ export function useDriverNotifications() {
         );
       }
 
-      // Seed inicial: Apenas marcar entregas e corridas existentes no banco como JÁ VISTAS para NUNCA tocar som ao abrir o app
+      // Seed inicial: Marcar entregas já disponíveis como JÁ VISTAS para não tocar som ao abrir o app;
+      // se alguma entrega ainda estiver na janela de 2 min do Admin, agenda sua verificação ao fim dos 120s
       try {
         const { data: initial } = await supabase
           .from("deliveries")
-          .select("id, status, created_at, completed_at")
+          .select("id, status, driver_id, created_at, updated_at, completed_at")
           .in("status", ["pending", "broadcasted"])
           .or(`driver_id.is.null,driver_id.eq.${driverId},driver_id.eq.${user.id}`);
         if (initial && !cancelled) {
           initial.forEach((d: any) => {
-            seenIdsRef.current.add(d.id);
+            if (isDeliveryEligibleForDriver(d, driverId, user.id)) {
+              seenIdsRef.current.add(d.id);
+            } else if (d.status === "pending" && !d.driver_id && d.created_at) {
+              notifyNewDelivery(d);
+            }
           });
         }
 
@@ -1102,8 +1134,21 @@ export function useDriverNotifications() {
               const d = payload.new as any;
               const o = payload.old as any;
 
-              // REGRA: Quando a entrega for aceita, concluída ou cancelada, encerra o alerta no mesmo instante!
-              if (d?.status !== "pending" && d?.status !== "broadcasted") {
+              // REGRA: Quando a entrega for aceita, concluída, cancelada ou atribuída a outro motorista,
+              // encerra o alerta e cancela qualquer timer pendente da janela de 2 min no mesmo instante!
+              const assignedToOther = Boolean(
+                d?.driver_id &&
+                String(d.driver_id).trim() !== "" &&
+                d.driver_id !== "none" &&
+                d.driver_id !== driverId &&
+                d.driver_id !== user.id
+              );
+              if ((d?.status !== "pending" && d?.status !== "broadcasted") || assignedToOther) {
+                const pendingTimer = scheduledDeliveriesRef.current.get(d.id);
+                if (pendingTimer) {
+                  clearTimeout(pendingTimer);
+                  scheduledDeliveriesRef.current.delete(d.id);
+                }
                 stopRingingFor(d.id);
               }
 
