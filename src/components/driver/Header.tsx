@@ -236,9 +236,16 @@ export function DriverHeader() {
       }
     } catch (err: any) {
       const msg = err?.message || String(err);
+      const lowerMsg = msg.toLowerCase();
       console.warn("Status update network warning:", msg);
-      if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("network")) {
-        // Mantém o estado online no aparelho em caso de oscilação momentânea de 4G
+      if (
+        lowerMsg.includes("failed to fetch") ||
+        lowerMsg.includes("load failed") ||
+        lowerMsg.includes("networkerror") ||
+        lowerMsg.includes("network") ||
+        lowerMsg.includes("abort")
+      ) {
+        // Mantém o estado online no aparelho em caso de oscilação momentânea de 4G (incluindo iOS Safari "Load failed")
         return;
       }
       if (value) {

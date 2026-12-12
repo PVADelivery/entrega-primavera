@@ -990,13 +990,28 @@ export async function advanceDelivery(delivery: any) {
     updatePayload.accepted_at = now;
   }
 
-  const { error: directErr } = await supabase
-    .from("deliveries")
-    .update(updatePayload)
-    .eq("id", delivery.id);
+  // 1. Atualização direta via REST no Supabase com retry automático para oscilações de 4G/iOS ("Load failed")
+  let directErr: any = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { error } = await supabase
+        .from("deliveries")
+        .update(updatePayload)
+        .eq("id", delivery.id);
 
-  if (!directErr) {
-    return;
+      if (!error) {
+        return;
+      }
+      directErr = error;
+      const errLower = String(error.message || "").toLowerCase();
+      const isTransient = errLower.includes("load failed") || errLower.includes("failed to fetch") || errLower.includes("network") || errLower.includes("timeout");
+      if (!isTransient) break;
+    } catch (fetchErr: any) {
+      directErr = fetchErr;
+    }
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+    }
   }
 
   // 2. Se for finalização e falhar, tentar imediatamente com enum alternativo 'completed'
@@ -1048,7 +1063,19 @@ export async function cancelDelivery(deliveryId: string) {
     }
   } catch {}
 
-  // 2. Fallback REST: remove o entregador (driver_id = null) e reseta o status para 'pending'
+  // 2. Fallback RPC SECURITY DEFINER update_delivery_status_safe (evita bloqueio de RLS ao devolver para pending)
+  try {
+    const { data: safeData, error: safeError } = await supabase.rpc("update_delivery_status_safe", {
+      p_delivery_id: deliveryId,
+      p_status: "pending",
+      p_driver_id: null,
+    });
+    if (!safeError && (safeData as any)?.success) {
+      return;
+    }
+  } catch {}
+
+  // 3. Fallback REST: remove o entregador (driver_id = null) e reseta o status para 'pending'
   // assim a entrega volta imediatamente para a fila de entregas disponíveis para os outros entregadores.
   const { error } = await supabase
     .from("deliveries")
